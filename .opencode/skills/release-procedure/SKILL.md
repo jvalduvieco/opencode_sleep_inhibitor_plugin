@@ -97,7 +97,7 @@ git push origin vX.Y.Z
 ## Important Notes
 
 - The pushed tag must match `package.json` exactly, e.g. `v0.2.0` for version `0.2.0`.
-- The publish workflow validates the tag and version before `bun publish`.
+- The publish workflow validates the tag and version before `npm publish`.
 - The publish workflow runs both `bun run test` and `bun run build`, so `dist/`
   is regenerated on clean checkouts before publishing.
 - The publish workflow runs `npm publish --access public` with OIDC trusted
