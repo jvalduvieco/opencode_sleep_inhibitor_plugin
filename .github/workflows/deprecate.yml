@@ -1,0 +1,31 @@
+name: Deprecate npm versions
+
+on:
+  workflow_dispatch:
+    inputs:
+      range:
+        description: npm semver range to deprecate
+        required: true
+        default: "<=0.5.0"
+      message:
+        description: npm deprecation message
+        required: true
+        default: "Deprecated: event-based sleep inhibition misses running background jobs; use an OpenCode server status-based inhibitor."
+
+permissions:
+  contents: read
+
+jobs:
+  deprecate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deprecate npm versions
+        run: |
+          npm config set //registry.npmjs.org/:_authToken "${NPM_TOKEN}"
+          npm whoami
+          npm deprecate "opencode-sleep-inhibitor@${RANGE}" "${MESSAGE}"
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RANGE: ${{ inputs.range }}
+          MESSAGE: ${{ inputs.message }}
