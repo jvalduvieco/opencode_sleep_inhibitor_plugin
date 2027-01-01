@@ -3,14 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/opencode-sleep-inhibitor.svg)](https://www.npmjs.com/package/opencode-sleep-inhibitor)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-> [!WARNING]
-> **Deprecated.** This event-based plugin can release the idle inhibitor between
-> agent turns while background shell jobs are still running, allowing the
-> desktop to lock during work. Use an OpenCode server status-based inhibitor
-> instead: check `/api/session/active` and
-> `/api/experimental/job?status=running` and hold `systemd-inhibit
-> --what=sleep:idle` while either reports active work. Existing versions remain
-> published, but this package will not receive further updates.
+> **Deprecated.** This event-based plugin can release the idle inhibitor between agent turns while background shell jobs are still running, allowing the desktop to lock during work. Use an OpenCode server status-based inhibitor instead: check `/api/session/active` and `/api/experimental/job?status=running` and hold `systemd-inhibit --what=sleep:idle` while either reports active work. Existing versions remain published, but this package will not receive further updates.
 
 OpenCode plugin that prevents system and screen sleep while any OpenCode session is doing work.
 
