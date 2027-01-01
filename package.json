@@ -5,10 +5,18 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist",
     "README.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jvalduvieco/opencode_sleep_inhibitor_plugin.git"
+  },
   "engines": {
     "bun": ">=1.0.0",
     "opencode": ">=0.1.0"
@@ -33,14 +41,14 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "@eslint/js": "^9.25.1",
-    "@opencode-ai/plugin": "^1.0.0",
-    "@types/node": "^22.15.3",
-    "eslint": "^9.25.1",
-    "globals": "^16.0.0",
+    "@eslint/js": "^10.0.1",
+    "@opencode-ai/plugin": "^1.19.6",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "husky": "^9.1.7",
-    "prettier": "^3.5.3",
-    "typescript-eslint": "^8.30.1",
-    "typescript": "^5.8.3"
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0"
   }
 }

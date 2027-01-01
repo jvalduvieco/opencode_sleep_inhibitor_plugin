@@ -12,7 +12,7 @@ This repo implements an OpenCode plugin that targets **both OpenCode 1 and OpenC
 - The module entrypoint (`src/index.ts`) must export a single default object that satisfies both: `{ id, setup, server }`. A named `server` export is kept for OpenCode 1 npm-package-style loading.
 - Use `client.app.log()` for structured logs on OpenCode 1. OpenCode 2's beta plugin context has no log-write client; fall back to console (`createV2Logger`).
 - OpenCode 1 session events: `session.status`, `session.idle`, `session.deleted`.
-- OpenCode 2 session events: `session.execution.started`, `session.execution.succeeded|failed|interrupted`, `session.deleted`, plus fine-grained step/reasoning/text/tool events. OpenCode 2 does **not** emit `session.status` / `session.idle` on the public event stream.
+- OpenCode 2 session events: `session.execution.started`, `session.execution.succeeded|failed|interrupted`, `session.deleted`, `experimental.job.updated`, plus fine-grained step/reasoning/text/tool events. OpenCode 2 does **not** emit `session.status` / `session.idle` on the public event stream.
 
 ## Runtime Assumptions
 
@@ -29,6 +29,7 @@ This repo implements an OpenCode plugin that targets **both OpenCode 1 and OpenC
 - Put reusable helpers in separate modules: `src/inhibitor.ts` (event-shape-agnostic core), `src/v1.ts` (OpenCode 1 adapter), `src/v2.ts` (OpenCode 2 adapter), `src/logger.ts`, `src/platform.ts`.
 - Keep the core (`SleepInhibitor`) event-shape agnostic: adapters translate runtime events into `setSessionActive(sessionID, active)` calls.
 - Track cross-event plugin state with session-keyed maps or sets, and clean up that state on `session.deleted`.
+- In the OpenCode 2 tracker, background jobs use synthetic `job:<jobID>` active keys in `SleepInhibitor`; running jobs are never expired by the heartbeat grace sweep and are released on terminal `experimental.job.updated` status (`completed`/`error`/`cancelled`) or when their owning session is deleted.
 - When testing helper classes directly, import them from their dedicated module output, not from the plugin entrypoint.
 - Avoid stale `dist` artifacts. Clean before build so runtime verification matches current source.
 

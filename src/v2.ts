@@ -23,9 +23,18 @@ export type V2Context = {
 }
 
 /** The public OpenCode 2 event stream event subset this plugin reacts to. */
+export type V2JobInfo = {
+  id: string
+  sessionID: string
+  status: string
+}
+
 export type V2Event = {
   type: string
-  data?: { sessionID?: string }
+  data?: {
+    sessionID?: string
+    info?: V2JobInfo
+  }
 }
 
 export type V2Options = {
@@ -69,6 +78,9 @@ export const END_EVENTS = new Set([
   "session.execution.interrupted",
 ])
 
+/** Background job update event (experimental in the OpenCode 2 event stream). */
+export const JOB_EVENT = "experimental.job.updated"
+
 /**
  * Event-shape-agnostic tracker used by the OpenCode 2 adapter. Kept separate from
  * the plugin wiring so it can be unit tested without a live event stream.
@@ -85,9 +97,43 @@ export function createV2Tracker(
   const executing = new Set<string>()
   // sessionID -> timestamp of the last activity heartbeat observed.
   const lastActivity = new Map<string, number>()
+  // Background job id -> owning session id for jobs currently running.
+  const runningJobs = new Map<string, string>()
+
+  const jobKey = (jobID: string) => `job:${jobID}`
+
+  async function releaseJob(jobID: string) {
+    runningJobs.delete(jobID)
+    await inhibitor.setSessionActive(jobKey(jobID), false)
+  }
+
+  async function releaseJobsForSession(sessionID: string) {
+    for (const [jobID, ownerSessionID] of [...runningJobs]) {
+      if (ownerSessionID === sessionID) {
+        await releaseJob(jobID)
+      }
+    }
+  }
+
+  async function handleJobEvent(info: V2JobInfo | undefined) {
+    if (!info?.id) return
+
+    if (info.status === "running") {
+      runningJobs.set(info.id, info.sessionID)
+      await inhibitor.setSessionActive(jobKey(info.id), true)
+      return
+    }
+
+    await releaseJob(info.id)
+  }
 
   async function handleEvent(raw: unknown) {
     const event = raw as V2Event
+    if (event.type === JOB_EVENT) {
+      await handleJobEvent(event.data?.info)
+      return
+    }
+
     const sessionID = event.data?.sessionID
     if (!sessionID) return
 
@@ -110,6 +156,9 @@ export function createV2Tracker(
     if (END_EVENTS.has(event.type) || event.type === "session.deleted") {
       executing.delete(sessionID)
       lastActivity.delete(sessionID)
+      if (event.type === "session.deleted") {
+        await releaseJobsForSession(sessionID)
+      }
       await inhibitor.setSessionActive(sessionID, false)
     }
   }

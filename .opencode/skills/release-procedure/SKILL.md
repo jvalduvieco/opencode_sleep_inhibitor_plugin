@@ -43,16 +43,21 @@ deletion/recreation.
   fix the root cause and re-run the workflow or re-push the same tag — do not
   delete and re-create the tag.
 
-### 3. Verify npm credentials are valid
+### 3. Verify trusted publishing is configured
 
-- Check the secret exists: `gh secret list` (expect `NPM_TOKEN`).
-- `bun publish` fails with `404 Not Found` on the packument URL
-  (`... does not exist in this registry`) when `NPM_TOKEN` is stale, expired,
-  or revoked — npm's registry answers publish PUTs with invalid/empty tokens as
-  404, even though the package clearly exists (`npm view <pkg>` works).
-- Update before tagging if needed: `gh secret set NPM_TOKEN`
-  (requires a fresh npm access token from the maintainer's npm account).
-- Optional local validation: `npm whoami` (reads the token), or a dry-run pack.
+- The publish workflow uses npm trusted publishing (OIDC), not `NPM_TOKEN`.
+- In the package settings on npmjs.com, confirm a GitHub Actions trusted
+  publisher matches:
+  - owner/repository: `jvalduvieco/opencode_sleep_inhibitor_plugin`
+  - workflow filename: `publish.yml`
+  - `npm publish` is allowed.
+- The workflow must keep `id-token: write` and `package.json` must keep a
+  matching `repository.url`.
+- A newly created trusted publisher must complete its first publish within 2
+  days or it expires.
+- Verify no legacy `NPM_TOKEN` secret is required by the publish path. If the
+  token is still present for deprecation/admin workflows, keep it least
+  privileged.
 
 ### 4. Run the verification suite
 
@@ -95,11 +100,10 @@ git push origin vX.Y.Z
 - The publish workflow validates the tag and version before `bun publish`.
 - The publish workflow runs both `bun run test` and `bun run build`, so `dist/`
   is regenerated on clean checkouts before publishing.
-- The publish workflow runs `bun publish --access public` with
-  `NPM_CONFIG_TOKEN` set from the `NPM_TOKEN` secret. Use `NPM_CONFIG_TOKEN`,
-  not `NODE_AUTH_TOKEN` (bun reads the former).
-- If `bun publish` fails, nothing is published — diagnose (usually the npm
-  token) and re-run. Do NOT delete the release tag.
+- The publish workflow runs `npm publish --access public` with OIDC trusted
+  publishing. Do not set `NPM_CONFIG_TOKEN` or `NODE_AUTH_TOKEN` on that step.
+- If `npm publish` fails, nothing is published — diagnose and re-run. Do NOT
+  delete the release tag.
 - If the workflow already created a GitHub release and this repo has immutable
   releases enabled, the tag name is permanently reserved even after deleting
   the release and tag. Bump the version instead.
@@ -115,5 +119,6 @@ npm view opencode-sleep-inhibitor versions      # confirm the new version is liv
 ```
 
 - Confirm the "Publish" workflow completed and the GitHub release was created.
-- If the workflow failed at the `bun publish` step with a 404, fix
-  `NPM_TOKEN` (precondition 3) and re-run; do not touch the tag.
+- If the workflow fails with an OIDC/authentication error, verify the trusted
+  publisher configuration and workflow filename match exactly, then re-run;
+  do not touch the tag.
