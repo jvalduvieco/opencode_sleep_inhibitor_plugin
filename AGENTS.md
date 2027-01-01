@@ -12,7 +12,7 @@ This repo implements an OpenCode plugin that targets **both OpenCode 1 and OpenC
 - The module entrypoint (`src/index.ts`) must export a single default object that satisfies both: `{ id, setup, server }`. A named `server` export is kept for OpenCode 1 npm-package-style loading.
 - Use `client.app.log()` for structured logs on OpenCode 1. OpenCode 2's beta plugin context has no log-write client; fall back to console (`createV2Logger`).
 - OpenCode 1 session events: `session.status`, `session.idle`, `session.deleted`.
-- OpenCode 2 session events: `session.execution.started`, `session.execution.succeeded|failed|interrupted`, `session.deleted`, plus fine-grained step/reasoning/text/tool events. OpenCode 2 does **not** emit `session.status` / `session.idle` on the public event stream.
+- OpenCode 2 session events: `session.execution.started`, `session.execution.succeeded|failed|interrupted`, `session.deleted`, `experimental.job.updated`, plus fine-grained step/reasoning/text/tool events. OpenCode 2 does **not** emit `session.status` / `session.idle` on the public event stream.
 
 ## Runtime Assumptions
 

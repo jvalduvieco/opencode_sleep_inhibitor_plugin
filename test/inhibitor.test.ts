@@ -335,6 +335,126 @@ describe("V2 tracker", () => {
 
     assert.strictEqual(children.length, 0)
   })
+
+  it("activates on a running background job update", async () => {
+    const { tracker, children, logs } = createV2Harness()
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+    await flush()
+
+    assert.strictEqual(children.length, 1)
+    assert.deepStrictEqual(messages(logs), ["Sleep inhibition enabled."])
+  })
+
+  it("deactivates when a background job completes, errors, or is cancelled", async () => {
+    for (const status of ["completed", "error", "cancelled"]) {
+      const { tracker, children } = createV2Harness()
+
+      await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+      await flush()
+      await tracker.handleEvent(v2JobEvent("job-1", "session-1", status))
+
+      assert.deepStrictEqual(children[0]?.killCalls, ["SIGTERM"], status)
+    }
+  })
+
+  it("stays active after a session ends while its background job is running", async () => {
+    const { tracker, children } = createV2Harness()
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+    await tracker.handleEvent(v2Event("session.execution.started", "session-1"))
+    await tracker.handleEvent(
+      v2Event("session.execution.succeeded", "session-1"),
+    )
+    await flush()
+
+    assert.deepStrictEqual(children[0]?.killCalls, [])
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "completed"))
+    assert.deepStrictEqual(children[0]?.killCalls, ["SIGTERM"])
+  })
+
+  it("stays active while any background job remains running", async () => {
+    const { tracker, children } = createV2Harness()
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+    await tracker.handleEvent(v2JobEvent("job-2", "session-1", "running"))
+    await flush()
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "completed"))
+
+    assert.deepStrictEqual(children[0]?.killCalls, [])
+
+    await tracker.handleEvent(v2JobEvent("job-2", "session-1", "completed"))
+    assert.deepStrictEqual(children[0]?.killCalls, ["SIGTERM"])
+  })
+
+  it("does not expire running background jobs after the grace period", async () => {
+    let now = 0
+    const { tracker, children } = createV2Harness(() => now)
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+    await flush()
+
+    now = 100_000
+    await tracker.sync()
+    assert.deepStrictEqual(children[0]?.killCalls, [])
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "completed"))
+    assert.deepStrictEqual(children[0]?.killCalls, ["SIGTERM"])
+  })
+
+  it("releases jobs owned by a deleted session without affecting other sessions", async () => {
+    const { tracker, children } = createV2Harness()
+
+    await tracker.handleEvent(v2JobEvent("job-a", "session-a", "running"))
+    await tracker.handleEvent(v2JobEvent("job-b", "session-b", "running"))
+    await flush()
+    await tracker.handleEvent(v2Event("session.deleted", "session-a"))
+
+    assert.deepStrictEqual(children[0]?.killCalls, [])
+
+    await tracker.handleEvent(v2Event("session.deleted", "session-b"))
+    assert.deepStrictEqual(children[0]?.killCalls, ["SIGTERM"])
+  })
+
+  it("treats repeated running updates for the same job idempotently", async () => {
+    const { tracker, children } = createV2Harness()
+
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "running"))
+    await flush()
+
+    assert.strictEqual(children.length, 1)
+  })
+
+  it("does not disturb an active session when an unrelated job finishes", async () => {
+    const { tracker, children } = createV2Harness()
+
+    await tracker.handleEvent(v2Event("session.execution.started", "session-1"))
+    await tracker.handleEvent(v2JobEvent("job-1", "session-1", "completed"))
+    await flush()
+
+    assert.strictEqual(children.length, 1)
+    assert.deepStrictEqual(children[0]?.killCalls, [])
+  })
+
+  it("ignores malformed background job updates", async () => {
+    const { tracker, children, logs } = createV2Harness()
+
+    await tracker.handleEvent({
+      type: "experimental.job.updated",
+      data: { sessionID: "session-1" },
+    })
+    await tracker.handleEvent({ type: "experimental.job.updated" })
+    await tracker.handleEvent({
+      type: "experimental.job.updated",
+      data: { info: { id: "", sessionID: "session-1", status: "running" } },
+    })
+    await flush()
+
+    assert.strictEqual(children.length, 0)
+    assert.deepStrictEqual(logs, [])
+  })
 })
 
 describe("V2 plugin (setup wiring)", () => {
@@ -368,6 +488,36 @@ describe("V2 plugin (setup wiring)", () => {
     }
 
     assert.strictEqual(fakeCtx.signal()?.aborted, true)
+  })
+
+  it("forwards background job events through the plugin event stream", async () => {
+    const calls: Array<[string, boolean]> = []
+    const fakeInhibitor = {
+      setSessionActive: async (id: string, active: boolean) => {
+        calls.push([id, active])
+      },
+      stop: async () => {},
+    }
+    const fakeCtx = createFakeCtx([
+      v2JobEvent("job-1", "session-1", "running"),
+      v2JobEvent("job-1", "session-1", "completed"),
+    ])
+
+    const plugin = createV2Plugin({
+      createInhibitor: () => fakeInhibitor as unknown as SleepInhibitor,
+      logger: async () => {},
+    })
+    const cleanup = plugin.setup(fakeCtx.ctx)
+
+    await flush()
+    try {
+      assert.deepStrictEqual(calls, [
+        ["job:job-1", true],
+        ["job:job-1", false],
+      ])
+    } finally {
+      cleanup()
+    }
   })
 
   it("cleanup stops the inhibitor and aborts the stream", async () => {
@@ -498,6 +648,13 @@ function deletedEvent(sessionID: string): Event {
 
 function v2Event(type: string, sessionID: string): V2Event {
   return { type, data: { sessionID } }
+}
+
+function v2JobEvent(jobID: string, sessionID: string, status: string): V2Event {
+  return {
+    type: "experimental.job.updated",
+    data: { info: { id: jobID, sessionID, status } },
+  }
 }
 
 function createHarness() {
