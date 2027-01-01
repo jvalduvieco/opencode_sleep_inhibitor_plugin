@@ -22,8 +22,7 @@ export class SleepInhibitor {
     private readonly log: LogFn,
     private readonly spawnProcess: SpawnProcess = spawn,
     private readonly getBackendForPlatform: () =>
-      | Backend
-      | undefined = getBackend,
+      Backend | undefined = getBackend,
   ) {
     this.installCleanupHandlers()
   }
