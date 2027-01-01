@@ -29,6 +29,7 @@ This repo implements an OpenCode plugin that targets **both OpenCode 1 and OpenC
 - Put reusable helpers in separate modules: `src/inhibitor.ts` (event-shape-agnostic core), `src/v1.ts` (OpenCode 1 adapter), `src/v2.ts` (OpenCode 2 adapter), `src/logger.ts`, `src/platform.ts`.
 - Keep the core (`SleepInhibitor`) event-shape agnostic: adapters translate runtime events into `setSessionActive(sessionID, active)` calls.
 - Track cross-event plugin state with session-keyed maps or sets, and clean up that state on `session.deleted`.
+- In the OpenCode 2 tracker, background jobs use synthetic `job:<jobID>` active keys in `SleepInhibitor`; running jobs are never expired by the heartbeat grace sweep and are released on terminal `experimental.job.updated` status (`completed`/`error`/`cancelled`) or when their owning session is deleted.
 - When testing helper classes directly, import them from their dedicated module output, not from the plugin entrypoint.
 - Avoid stale `dist` artifacts. Clean before build so runtime verification matches current source.
 
